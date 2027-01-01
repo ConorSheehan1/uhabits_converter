@@ -21,10 +21,45 @@ class Converter:
         self.preserve_options = ["logic", "graph", "none", "custom"]
 
     def get_bool_habits(self, sort="position", include_archived=False) -> sqlite3.Cursor:
-        where = f"type IS {self.bool_habit_type}"
+        return self.get_habits(sort=sort, include_archived=include_archived)
+
+    def get_habits(self, sort="position", include_archived=False, numeric=False) -> sqlite3.Cursor:
+        habit_type = 1 if numeric else self.bool_habit_type
+        where = "type = ?"
         if not include_archived:
             where += " AND archived IS 0"
-        return self.cursor.execute(f"SELECT * FROM Habits WHERE {where} ORDER BY {sort};")
+        return self.cursor.execute(
+            f"SELECT * FROM Habits WHERE {where} ORDER BY {sort};", (habit_type,)
+        )
+
+    def convert_num_habit_to_bool(
+        self, habit_name: str, threshold: int = 1000
+    ) -> Union[str, Literal[False]]:
+        """Mark repetitions checked when their stored value reaches the threshold."""
+        if type(threshold) is not int:
+            return "threshold must be an integer"
+        matches = self.cursor.execute(
+            "SELECT id FROM Habits WHERE type = 1 AND name = ?", (habit_name,)
+        ).fetchmany(2)
+        if not matches:
+            return f"Could not find numeric habit with name '{habit_name}'"
+        if len(matches) > 1:
+            return f"More than one numeric habit has the name '{habit_name}'"
+
+        habit_id = matches[0]["id"]
+        with self.con:
+            self.cursor.execute(
+                "UPDATE Habits SET type = ? WHERE id = ? AND type = 1",
+                (self.bool_habit_type, habit_id),
+            )
+            # CSV imports can store values as text. Compare the numeric amount.
+            self.cursor.execute(
+                """UPDATE Repetitions
+                   SET value = CASE WHEN CAST(value AS INTEGER) >= ? THEN 2 ELSE 0 END
+                   WHERE habit = ?""",
+                (threshold, habit_id),
+            )
+        return False
 
     def update_target_preserve_graph(self, habit: dict) -> dict:
         # Keep freq_num whatever it already was, even though through the UI it is always 1 for numeric habits.

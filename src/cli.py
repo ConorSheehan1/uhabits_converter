@@ -92,6 +92,8 @@ def cli(
     target_value: Optional[int] = None,
     yes: bool = False,
     version: bool = False,
+    to_bool: bool = False,
+    threshold: int = 1000,
 ):
     """
     entrypoint for uhabits converter cli
@@ -99,7 +101,7 @@ def cli(
     Args:
         inputdb:             input database path. must already exist. if not provided, choose interactively.
         outputdb:       output database path. if already exists, confirm overwrite.
-        habits:         list of boolean habits to convert to numeric. if not provided, choose interactively.
+        habits:         list of habits to convert. if not provided, choose interactively.
         preserve: strategy for changing habit freq_den, freq_num, and target_value.
             logic: treat habit as if it was created as numeric from the beginning.
             graph: try to keep graphs the same but convert to numeric.
@@ -108,6 +110,8 @@ def cli(
         target_value: custom target_value. only use if preserve is 'custom'.
         yes:            answer yes to all prompts.
         version:        print version.
+        to_bool: convert numeric habits to boolean instead of boolean to numeric.
+        threshold: minimum stored value to check a repetition with to_bool (default 1000).
     """
     if version:
         return __version__
@@ -130,14 +134,18 @@ def cli(
     if not habits:
         console.print(f"Selecting habits interactively")
         include_archived = Prompt.ask("convert archived habits", choices=["y", "n"]) == "y"
-        bool_habits = c.get_bool_habits(include_archived=include_archived, sort="name")
+        options = c.get_habits(include_archived=include_archived, sort="name", numeric=to_bool)
+        choices = [h["name"] for h in options]
+        if not choices:
+            console.print("No matching habits to convert", style="yellow")
+            return False
         while not habits:
             habits = inquirer.prompt(
                 [
                     inquirer.Checkbox(
                         "habits",
                         message="choose habits to convert",
-                        choices=[h["name"] for h in bool_habits],
+                        choices=choices,
                     ),
                 ]
             )["habits"]
@@ -147,9 +155,12 @@ def cli(
                 )
 
     for habit in track(habits, description="Converting habits..."):
-        errors = c.convert_bool_habit_to_num(
-            habit_name=habit, new_value=new_value, preserve=preserve, target_value=target_value
-        )
+        if to_bool:
+            errors = c.convert_num_habit_to_bool(habit_name=habit, threshold=threshold)
+        else:
+            errors = c.convert_bool_habit_to_num(
+                habit_name=habit, new_value=new_value, preserve=preserve, target_value=target_value
+            )
         if errors:
             console.print(errors, style="red")
 
