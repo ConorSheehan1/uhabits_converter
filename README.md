@@ -59,5 +59,17 @@ pip install .
     > If your backup file is located in your SD card, after tapping "Import data", tap the icon with three dots on the top right corner of the screen and select "Show internal storage". Then, tap the menu icon (the one with three vertical lines) and select your SD card.
 
 
+### Convert numeric habits to checkboxes
+
+Use `--to_bool` to select numeric habits. For example, to check Tea on days with at least two cups, run
+
+```bash
+uhabits_converter --inputdb=backup.db --habits=Tea, --to_bool --threshold=2000
+```
+
+The threshold uses stored units, where 1000 represents 1 in the app. The default is 1000.
+Values at or above the threshold become checked (2), and smaller values become unchecked (0).
+Keep the original backup because the checkbox no longer records the exact amount.
+
 ### Development
 See [DEV.md](./DEV.md)

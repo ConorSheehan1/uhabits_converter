@@ -50,6 +50,31 @@ class TestConverter(unittest.TestCase):
         expected = ["Coffee", "Gym", "Drink", "Program"]
         assert expected == actual
 
+    def test_convert_num_habit_to_bool(self):
+        tea = self.get_habit_by_name("Tea")[self.id_field]
+        coffee = self.get_habit_by_name("Coffee")[self.id_field]
+        untouched = self.get_entries_by_id(coffee)
+        self.converter.cursor.execute(
+            "UPDATE Repetitions SET value = 999 WHERE habit = ? AND id = 3", (tea,)
+        )
+
+        assert self.converter.convert_num_habit_to_bool("Tea") is False
+
+        assert self.get_habit_by_name("Tea")["type"] == 0
+        assert [r["value"] for r in self.get_entries_by_id(tea)] == [0, 2]
+        assert self.get_entries_by_id(coffee) == untouched
+        assert self.converter.convert_num_habit_to_bool("Tea")
+
+    def test_convert_num_habit_to_bool_custom_threshold(self):
+        tea = self.get_habit_by_name("Tea")[self.id_field]
+        assert self.converter.convert_num_habit_to_bool("Tea", threshold=500) is False
+        assert [r["value"] for r in self.get_entries_by_id(tea)] == [2, 2]
+
+    def test_convert_num_habit_to_bool_ambiguous_name(self):
+        self.converter.cursor.execute("UPDATE Habits SET name = 'Tea', type = 1 WHERE name = 'Gym'")
+        assert self.converter.convert_num_habit_to_bool("Tea")
+        assert len(list(self.converter.get_habits(numeric=True))) == 2
+
     def test_convert_bool_habit_to_num_preserve_arg(self):
         self.converter.convert_bool_habit_to_num(
             "asdf", preserve="adsf"
